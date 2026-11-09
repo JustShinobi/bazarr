@@ -27,7 +27,7 @@ CPUINFO_PATH = "/proc/cpuinfo"
 REQUIRED_CPU_FLAGS = ("sse4_2", "popcnt")
 
 # Sync engines that import numpy in process.
-NUMPY_SYNC_ENGINES = ("ffsubsync", "autosubsync")
+NUMPY_SYNC_ENGINES = ("ffsubsync", "autosubsync", "elasticsync")
 
 _FLAG_LABELS = {"sse4_2": "SSE4.2", "popcnt": "POPCNT"}
 
@@ -97,9 +97,9 @@ def log_cpu_check():
     missing = numpy_cpu_missing_flags()
     if missing:
         logging.warning(
-            "BAZARR this CPU lacks %s, which numpy needs. The numpy based sync engines (ffsubsync and "
-            "autosubsync) cannot run on this CPU and are left out of subtitle synchronization. ALASS does "
-            "not use numpy and still works.",
+            "BAZARR this CPU lacks %s, which numpy needs. The numpy based sync engines (ffsubsync, "
+            "autosubsync and elasticsync) cannot run on this CPU and are left out of subtitle "
+            "synchronization. ALASS does not use numpy and still works.",
             describe_flags(missing),
         )
 

@@ -75,6 +75,8 @@ function syncEngineLabel(engine: string) {
       return "ALASS";
     case "lapse":
       return "LAPSE";
+    case "elasticsync":
+      return "ElasticSync";
     default:
       return engine;
   }

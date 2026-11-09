@@ -228,6 +228,10 @@ export const syncEngineOptions: SelectorOption<string>[] = [
     label: "LAPSE",
     value: "lapse",
   },
+  {
+    label: "ElasticSync",
+    value: "elasticsync",
+  },
 ];
 
 export const syncOutputModeOptions: SelectorOption<string>[] = [

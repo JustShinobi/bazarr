@@ -1033,7 +1033,7 @@ class SubtitleDestinationChanged(Exception):
     """A user changed or deleted this engine's destination after enqueueing."""
 
 
-SYNC_ENGINES = ("ffsubsync", "autosubsync", "alass", "lapse")
+SYNC_ENGINES = ("ffsubsync", "autosubsync", "alass", "lapse", "elasticsync")
 SYNC_ENGINE_OUTPUT_MARKERS = tuple(f".{engine}." for engine in SYNC_ENGINES)
 SYNC_ENGINE_LANGUAGE_MODIFIERS = tuple(f"sync-{engine}" for engine in SYNC_ENGINES)
 DEFAULT_ENABLED_ENGINES = ["ffsubsync", "autosubsync", "alass"]
@@ -1085,6 +1085,7 @@ ENGINE_LABELS = {
     "autosubsync": "Autosubsync",
     "alass": "ALASS",
     "lapse": "LAPSE",
+    "elasticsync": "ElasticSync",
 }
 
 

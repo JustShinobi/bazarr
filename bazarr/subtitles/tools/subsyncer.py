@@ -879,6 +879,26 @@ class SubSyncer:
             if log_dir_path:
                 shutil.rmtree(log_dir_path, ignore_errors=True)
 
+    def _run_elasticsync_engine(self, output_path, video_path, reference=None):
+        from subtitles.tools.elasticsync import run_elasticsync
+
+        stream_spec = (
+            reference if is_sync_stream_reference(reference) else None
+        )
+        file_reference = (
+            reference
+            if reference and not stream_spec and os.path.isfile(reference)
+            else None
+        )
+        ref_arg = self.reference or file_reference or video_path
+        return run_elasticsync(
+            reference=ref_arg,
+            subtitle_file=self.srtin,
+            output_file=str(output_path),
+            video_path=video_path,
+            stream_spec=stream_spec,
+        )
+
     def _run_external_engine(self, engine, output_path, video_path, no_fix_framerate):
         if engine == "autosubsync":
             return self._run_autosubsync_engine(
@@ -1327,6 +1347,12 @@ class SubSyncer:
                     arr_instance_id=arr_instance_id,
                     engine_position=engine_position,
                     progress_total=progress_total,
+                )
+            elif engine == "elasticsync":
+                raw_result = self._run_elasticsync_engine(
+                    output_path=output_path,
+                    video_path=video_path,
+                    reference=reference,
                 )
             else:
                 raw_result = self._run_external_engine(

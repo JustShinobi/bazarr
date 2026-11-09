@@ -5,6 +5,7 @@ const syncEngineLabels: Record<string, string> = {
   "sync-autosubsync": "Autosubsync",
   "sync-alass": "ALASS",
   "sync-lapse": "LAPSE",
+  "sync-elasticsync": "ElasticSync",
 };
 
 const syncEngineOrder = [
@@ -12,12 +13,14 @@ const syncEngineOrder = [
   "sync-autosubsync",
   "sync-alass",
   "sync-lapse",
+  "sync-elasticsync",
 ];
 const syncOutputFilenameEngines = [
   "ffsubsync",
   "autosubsync",
   "alass",
   "lapse",
+  "elasticsync",
 ];
 const syncOutputLanguageModifiers = Object.keys(syncEngineLabels);
 
