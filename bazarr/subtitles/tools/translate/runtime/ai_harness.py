@@ -1,5 +1,5 @@
 # coding=utf-8
-"""Host coordinator for the managed AI Harness service (`claude`, `codex`, `opencode`).
+"""Host coordinator for the managed AI Harness service (`claude`, `codex`, `opencode`, `agy`).
 
 Stores per-harness credentials encrypted at rest in `<config_dir>/config/ai_harness_auth.json`,
 resolves either a user-configured external harness URL or a managed `ai_harness.v1` container
@@ -29,7 +29,7 @@ from secret_store.scrub import add_runtime_secret_values, scrub_text
 
 logger = logging.getLogger(__name__)
 
-HARNESSES = ("claude", "codex", "opencode")
+HARNESSES = ("claude", "codex", "opencode", "agy")
 HARNESS_BACKEND_TYPES: dict[str, str] = {
     "claude_code": "claude",
     "codex_cli": "codex",
@@ -540,7 +540,7 @@ def save_harness_token(
             if not api_key:
                 raise ValueError("Codex API key or auth.json is required")
             cred = {"method": "api_key", "token": api_key}
-    else:
+    elif harness == "opencode":
         mode = str(payload.get("mode") or "zen").strip().lower()
         if mode == "free":
             cred = {"method": "free", "mode": "free"}
@@ -551,6 +551,25 @@ def save_harness_token(
             if not api_key:
                 raise ValueError("API key is required")
             cred = {"method": mode, "mode": mode, "token": api_key}
+    else:
+        raw_token = payload.get("token_json", payload.get("oauth_token"))
+        if raw_token is None and isinstance(payload.get("token"), Mapping):
+            raw_token = payload
+        if isinstance(raw_token, str):
+            try:
+                raw_token = json.loads(raw_token)
+            except ValueError:
+                raise ValueError("agy token JSON must be valid JSON") from None
+        if not isinstance(raw_token, Mapping):
+            raise ValueError("agy token JSON is required")
+        token = raw_token.get("token")
+        if not isinstance(token, Mapping) or not (
+            token.get("access_token") or token.get("refresh_token")
+        ):
+            raise ValueError(
+                "agy token JSON must carry an OAuth token with access_token or refresh_token"
+            )
+        cred = {"method": "oauth", "token_json": dict(raw_token)}
 
     save_harness_credentials(harness, cred, config_dir=config_dir)
     return {"harness": harness, "authenticated": True, "method": cred["method"]}
@@ -599,16 +618,16 @@ def poll_device_auth(
 def submit_auth_code(
     harness: str, session_id: str, code: Any, *, config_dir: Path | str | None = None
 ) -> dict[str, Any]:
-    if harness != "claude":
+    if harness not in ("claude", "agy"):
         raise ValueError(
-            "Authorization code submission is used for Claude Code sign-in."
+            "Authorization code submission is used for Claude Code and Antigravity sign-in."
         )
     if not isinstance(code, str) or not code.strip():
         raise ValueError("Authorization code is required.")
-    with open_translation_lease("claude", config_dir=config_dir) as target:
+    with open_translation_lease(harness, config_dir=config_dir) as target:
         status, payload = _http_json(
             "POST",
-            f"{target.root_url}/auth/claude/code/{urllib.parse.quote(session_id, safe='')}",
+            f"{target.root_url}/auth/{harness}/code/{urllib.parse.quote(session_id, safe='')}",
             body={"code": code.strip()},
             bearer=target.api_key if target.external else "",
             timeout=25.0,
@@ -618,7 +637,7 @@ def submit_auth_code(
         raise HarnessNotReadyError(scrub_text(msg))
     bundle = payload.pop("auth_bundle", None)
     if payload.get("status") == "complete" and isinstance(bundle, Mapping):
-        save_harness_credentials("claude", bundle, config_dir=config_dir)
+        save_harness_credentials(harness, bundle, config_dir=config_dir)
     return payload
 
 

@@ -1,11 +1,12 @@
 # coding=utf-8
 """Standalone OpenAI-compatible HTTP shim for CLI coding harnesses.
 
-Runs Claude Code (``claude -p``), OpenAI Codex CLI (``codex exec``), and OpenCode
-(``opencode run``) inside isolated per-request temporary directories with all shell,
-file, hook, MCP, and auto-update features disabled. Accepts OpenAI-style chat
-completion requests as well as guided authentication endpoints so credentials can
-live encrypted in Bazarr+ and be synced to ephemeral containers at lease open.
+Runs Claude Code (``claude -p``), OpenAI Codex CLI (``codex exec``), OpenCode
+(``opencode run``), and Antigravity CLI (``agy``) inside isolated per-request
+temporary directories with all shell, file, hook, MCP, and auto-update features
+disabled. Accepts OpenAI-style chat completion requests as well as guided
+authentication endpoints so credentials can live encrypted in Bazarr+ and be
+synced to ephemeral containers at lease open.
 """
 
 from __future__ import annotations
@@ -39,8 +40,8 @@ from typing import Any, Callable, Mapping
 
 logger = logging.getLogger("bazarr_ai_harness")
 
-HARNESSES = ("claude", "codex", "opencode")
-VERSION = "1.0.0"
+HARNESSES = ("claude", "codex", "opencode", "agy")
+VERSION = "1.1.0"
 
 CURATED_MODELS: tuple[dict[str, str], ...] = (
     {"id": "claude/sonnet", "harness": "claude", "name": "Claude Sonnet (claude -p)"},
@@ -73,13 +74,128 @@ CURATED_MODELS: tuple[dict[str, str], ...] = (
         "harness": "opencode",
         "name": "GLM 4.7 Free (OpenCode)",
     },
+    {
+        "id": "agy/gemini-helium-high",
+        "harness": "agy",
+        "name": "Gemini Helium (High) (agy)",
+    },
+    {
+        "id": "agy/gemini-helium-xhigh",
+        "harness": "agy",
+        "name": "Gemini Helium (XHigh) (agy)",
+    },
+    {
+        "id": "agy/gemini-helium-medium",
+        "harness": "agy",
+        "name": "Gemini Helium (Medium) (agy)",
+    },
+    {
+        "id": "agy/gemini-helium-low",
+        "harness": "agy",
+        "name": "Gemini Helium (Low) (agy)",
+    },
+    {
+        "id": "agy/gemini-4-neon-high",
+        "harness": "agy",
+        "name": "Gemini Neon (High) (agy)",
+    },
+    {
+        "id": "agy/gemini-4-neon-xhigh",
+        "harness": "agy",
+        "name": "Gemini Neon (XHigh) (agy)",
+    },
+    {
+        "id": "agy/gemini-4-neon-medium",
+        "harness": "agy",
+        "name": "Gemini Neon (Medium) (agy)",
+    },
+    {
+        "id": "agy/gemini-4-neon-low",
+        "harness": "agy",
+        "name": "Gemini Neon (Low) (agy)",
+    },
+    {
+        "id": "agy/gemini-4-carbon-high",
+        "harness": "agy",
+        "name": "Gemini Carbon (High) (agy)",
+    },
+    {
+        "id": "agy/gemini-4-carbon-medium",
+        "harness": "agy",
+        "name": "Gemini Carbon (Medium) (agy)",
+    },
+    {
+        "id": "agy/gemini-4-carbon-low",
+        "harness": "agy",
+        "name": "Gemini Carbon (Low) (agy)",
+    },
+    {
+        "id": "agy/gemini-4-hydrogen-high",
+        "harness": "agy",
+        "name": "Gemini Hydrogen (High) (agy)",
+    },
+    {
+        "id": "agy/gemini-4-hydrogen-xhigh",
+        "harness": "agy",
+        "name": "Gemini Hydrogen (XHigh) (agy)",
+    },
+    {
+        "id": "agy/gemini-4-hydrogen-medium",
+        "harness": "agy",
+        "name": "Gemini Hydrogen (Medium) (agy)",
+    },
+    {
+        "id": "agy/gemini-4-hydrogen-low",
+        "harness": "agy",
+        "name": "Gemini Hydrogen (Low) (agy)",
+    },
+    {
+        "id": "agy/gemini-pro-orchestrator-neon",
+        "harness": "agy",
+        "name": "Orchestrator (Neon) (agy)",
+    },
+    {
+        "id": "agy/gemini-pro-orchestrator",
+        "harness": "agy",
+        "name": "Orchestrator (Carbon) (agy)",
+    },
+    {
+        "id": "agy/claude-opus-5-5-high",
+        "harness": "agy",
+        "name": "Claude Opus 5.5 (High) (agy)",
+    },
+    {
+        "id": "agy/claude-opus-5-5-medium",
+        "harness": "agy",
+        "name": "Claude Opus 5.5 (Medium) (agy)",
+    },
+    {
+        "id": "agy/claude-opus-5-5-low",
+        "harness": "agy",
+        "name": "Claude Opus 5.5 (Low) (agy)",
+    },
+    {
+        "id": "agy/claude-sonnet-5-5-high",
+        "harness": "agy",
+        "name": "Claude Sonnet 5.5 (High) (agy)",
+    },
+    {
+        "id": "agy/claude-sonnet-5-5-medium",
+        "harness": "agy",
+        "name": "Claude Sonnet 5.5 (Medium) (agy)",
+    },
+    {
+        "id": "agy/claude-sonnet-5-5-low",
+        "harness": "agy",
+        "name": "Claude Sonnet 5.5 (Low) (agy)",
+    },
 )
 
 MAX_BODY_BYTES = 4 * 1024 * 1024
 DEVICE_SESSION_TTL = 900.0
 _SAFE_SESSION_RE = re.compile(r"\A[A-Za-z0-9_-]{8,64}\Z")
 _MODEL_RE = re.compile(
-    r"\A(claude|codex|opencode)/([A-Za-z0-9][A-Za-z0-9._:/-]{0,127})\Z"
+    r"\A(claude|codex|opencode|agy)/([A-Za-z0-9][A-Za-z0-9._:/-]{0,127})\Z"
 )
 _OSC_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -509,6 +625,61 @@ def _parse_opencode_output(
     raise HarnessHttpError(502, "opencode returned empty output")
 
 
+def _parse_agy_output(
+    stdout: str, stderr: str, returncode: int
+) -> tuple[str, dict[str, int]]:
+    usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+    doc: dict[str, Any] | None = None
+    if stdout:
+        try:
+            parsed = json.loads(stdout)
+        except json.JSONDecodeError:
+            parsed = None
+        if isinstance(parsed, dict):
+            doc = parsed
+    if doc is None:
+        if returncode != 0:
+            detail = (
+                _last_error_line(stderr)
+                or _first_error_line(stdout, stderr)
+                or f"agy exited with code {returncode}"
+            )
+            raise HarnessHttpError(_error_status_for_detail(detail), detail)
+        if stdout:
+            return stdout, usage
+        raise HarnessHttpError(502, "agy returned empty output")
+
+    u = doc.get("usage")
+    if isinstance(u, dict):
+        pt = int(u.get("input_tokens") or 0)
+        ct = int(u.get("output_tokens") or 0)
+        usage = {
+            "prompt_tokens": pt,
+            "completion_tokens": ct,
+            "total_tokens": pt + ct,
+        }
+    status = str(doc.get("status") or "").upper()
+    if returncode != 0 or status == "ERROR":
+        raw_detail = str(doc.get("error") or doc.get("response") or "").strip()
+        detail = (
+            raw_detail.splitlines()[0][:240]
+            if raw_detail
+            else _last_error_line(stderr)
+            or _first_error_line(stdout, stderr)
+            or f"agy exited with code {returncode}"
+        )
+        raise HarnessHttpError(_error_status_for_detail(detail), detail)
+    structured = doc.get("structured_output")
+    if structured is not None:
+        return json.dumps(structured, ensure_ascii=False), usage
+    response = doc.get("response")
+    if isinstance(response, str):
+        return response.strip(), usage
+    if stdout:
+        return stdout.strip(), usage
+    raise HarnessHttpError(502, "agy returned empty output")
+
+
 def _first_error_line(stdout: str, stderr: str) -> str:
     for blob in (stderr, stdout):
         for line in _strip_ansi(blob).splitlines():
@@ -546,6 +717,7 @@ def _looks_unauthenticated(detail: str) -> bool:
             "unauthorized",
             "authentication",
             "not logged in",
+            "not signed in",
             "api key",
             "invalid token",
             "oauth",
@@ -1029,6 +1201,154 @@ class _ClaudeOAuthSession:
         shutil.rmtree(self.session_home, ignore_errors=True)
 
 
+class _AgyLoginSession:
+    """Tracks one interactive browser sign-in for Antigravity CLI (`agy login --no-browser`)."""
+
+    harness = "agy"
+    needs_code = True
+
+    def __init__(self, session_id: str, agy_bin: str, session_home: Path) -> None:
+        self.session_id = session_id
+        self.agy_bin = agy_bin
+        self.session_home = session_home
+        self.created_at = time.monotonic()
+        self.lock = threading.Lock()
+        self.status = "pending"
+        self.verification_url: str | None = None
+        self.user_code: str | None = None
+        self.error: str | None = None
+        self.auth_bundle: dict[str, Any] | None = None
+        self._proc: subprocess.Popen[bytes] | None = None
+        self._ready_event = threading.Event()
+        self._done_event = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def _env(self) -> dict[str, str]:
+        return _clean_base_env(
+            {
+                "HOME": str(self.session_home),
+                "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+                "AGY_CLI_DISABLE_AUTO_UPDATE": "1",
+            }
+        )
+
+    def start(self) -> None:
+        cli_dir = self.session_home / ".gemini" / "antigravity-cli"
+        cli_dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(self.session_home, 0o700)
+        try:
+            self._proc = subprocess.Popen(
+                [self.agy_bin, "login", "--no-browser"],
+                cwd=str(self.session_home),
+                env=self._env(),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                start_new_session=True,
+            )
+        except FileNotFoundError:
+            self.status = "failed"
+            self.error = "agy CLI is not installed in this container"
+            self._ready_event.set()
+            self._done_event.set()
+            return
+        except OSError as error:
+            self.status = "failed"
+            self.error = f"could not launch agy login: {type(error).__name__}"
+            self._ready_event.set()
+            self._done_event.set()
+            return
+        self._thread = threading.Thread(target=self._watch, daemon=True)
+        self._thread.start()
+        self._ready_event.wait(timeout=10.0)
+
+    def _watch(self) -> None:
+        proc = self._proc
+        assert proc is not None
+        captured: list[str] = []
+        stderr_text = ""
+        try:
+            if proc.stdout is not None:
+                for raw_line in proc.stdout:
+                    line = _strip_ansi(
+                        raw_line.decode("utf-8", errors="replace")
+                    ).strip()
+                    if not line:
+                        continue
+                    captured.append(line)
+                    with self.lock:
+                        if self.verification_url is None:
+                            match = _URL_RE.search(line)
+                            if match:
+                                self.verification_url = match.group(0)
+                                self.status = "awaiting_code"
+                                self._ready_event.set()
+            rc = proc.wait()
+            if proc.stderr is not None:
+                stderr_text = proc.stderr.read().decode("utf-8", errors="replace")
+            token_path = (
+                self.session_home
+                / ".gemini"
+                / "antigravity-cli"
+                / "antigravity-oauth-token"
+            )
+            if rc == 0 and token_path.is_file():
+                token_json = json.loads(token_path.read_text(encoding="utf-8"))
+                if isinstance(token_json, dict) and token_json:
+                    with self.lock:
+                        self.auth_bundle = {"method": "oauth", "token_json": token_json}
+                        self.status = "complete"
+                else:
+                    with self.lock:
+                        self.status = "failed"
+                        self.error = "agy login completed but saved no token"
+            else:
+                with self.lock:
+                    self.status = "failed"
+                    self.error = (
+                        _last_error_line(stderr_text)
+                        or _last_error_line("\n".join(captured))
+                        or f"agy login exited with code {rc}"
+                    )
+        except Exception as error:
+            with self.lock:
+                self.status = "failed"
+                self.error = type(error).__name__
+        finally:
+            self._ready_event.set()
+            self._done_event.set()
+
+    def submit_code(self, code: str) -> None:
+        clean = (code or "").strip()
+        if not clean:
+            raise HarnessHttpError(400, "authorization code is required")
+        with self.lock:
+            proc = self._proc
+            if (
+                proc is None
+                or proc.stdin is None
+                or proc.poll() is not None
+                or self.status not in ("pending", "awaiting_code")
+            ):
+                raise HarnessHttpError(
+                    409, "agy login session is no longer waiting for a code"
+                )
+            self.status = "pending"
+        try:
+            proc.stdin.write((clean + "\n").encode("utf-8"))
+            proc.stdin.flush()
+        except OSError as error:
+            raise HarnessHttpError(
+                502, f"failed to deliver authorization code: {type(error).__name__}"
+            ) from None
+        self._done_event.wait(timeout=20.0)
+
+    def close(self) -> None:
+        if self._proc is not None:
+            _kill_proc_tree(self._proc)
+        shutil.rmtree(self.session_home, ignore_errors=True)
+
+
 class HarnessState:
     """Thread-safe credentials, concurrency gate, and binary discovery for the shim."""
 
@@ -1039,6 +1359,7 @@ class HarnessState:
         claude_bin: str | None = None,
         codex_bin: str | None = None,
         opencode_bin: str | None = None,
+        agy_bin: str | None = None,
         max_concurrent: int | None = None,
         request_timeout: float | None = None,
         bearer_token: str | None = None,
@@ -1052,6 +1373,7 @@ class HarnessState:
         self.claude_bin = claude_bin or os.environ.get("CLAUDE_BIN") or "claude"
         self.codex_bin = codex_bin or os.environ.get("CODEX_BIN") or "codex"
         self.opencode_bin = opencode_bin or os.environ.get("OPENCODE_BIN") or "opencode"
+        self.agy_bin = agy_bin or os.environ.get("AGY_BIN") or "agy"
         concurrency = int(
             max_concurrent
             if max_concurrent is not None
@@ -1095,6 +1417,7 @@ class HarnessState:
             "claude": self.claude_bin,
             "codex": self.codex_bin,
             "opencode": self.opencode_bin,
+            "agy": self.agy_bin,
         }[harness]
 
     def binary_available(self, harness: str) -> bool:
@@ -1186,6 +1509,8 @@ class HarnessState:
             sess: Any = _DeviceAuthSession(sid, self.codex_bin, sess_home)
         elif harness == "opencode":
             sess = _OpenCodeDeviceAuthSession(sid, self.opencode_bin, sess_home)
+        elif harness == "agy":
+            sess = _AgyLoginSession(sid, self.agy_bin, sess_home)
         else:
             sess = _ClaudeOAuthSession(sid, self.claude_bin, sess_home)
         with self._lock:
@@ -1310,7 +1635,7 @@ class HarnessState:
         if matched is None or ".." in raw_model:
             raise HarnessHttpError(
                 400,
-                f"model must start with claude/, codex/, or opencode/: {raw_model!r}",
+                f"model must start with claude/, codex/, opencode/, or agy/: {raw_model!r}",
             )
         harness, model_name = matched.group(1), matched.group(2)
         system_text, user_text = _extract_messages(payload.get("messages"))
@@ -1365,6 +1690,16 @@ class HarnessState:
                 )
             elif harness == "codex":
                 text, usage = self._invoke_codex(
+                    model_name,
+                    system_text,
+                    user_text,
+                    schema,
+                    cred,
+                    req_dir,
+                    cancel_event=cancel_event,
+                )
+            elif harness == "agy":
+                text, usage = self._invoke_agy(
                     model_name,
                     system_text,
                     user_text,
@@ -1659,6 +1994,83 @@ class HarnessState:
         )
         return _parse_opencode_output(stdout, stderr, rc)
 
+    def _invoke_agy(
+        self,
+        model_name: str,
+        system_text: str,
+        user_text: str,
+        schema: dict[str, Any] | None,
+        cred: Mapping[str, Any],
+        req_dir: Path,
+        *,
+        cancel_event: threading.Event | None = None,
+    ) -> tuple[str, dict[str, int]]:
+        cli_dir = req_dir / ".gemini" / "antigravity-cli"
+        cli_dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(req_dir / ".gemini", 0o700)
+        os.chmod(cli_dir, 0o700)
+        method = str(cred.get("method") or "")
+        token_json = cred.get("token_json")
+        if method != "oauth" or not isinstance(token_json, Mapping) or not token_json:
+            raise HarnessHttpError(
+                401, "agy OAuth token is missing", error_type="authentication_error"
+            )
+        token_path = cli_dir / "antigravity-oauth-token"
+        token_path.write_text(json.dumps(token_json), encoding="utf-8")
+        os.chmod(token_path, 0o600)
+        settings_path = cli_dir / "settings.json"
+        settings_path.write_text(
+            json.dumps(
+                {
+                    "permissions": {
+                        "deny": [
+                            "command(*)",
+                            "write_file(*)",
+                            "edit_file(*)",
+                            "delete_file(*)",
+                            "move_file(*)",
+                        ]
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        os.chmod(settings_path, 0o600)
+        env_extra = {
+            "HOME": str(req_dir),
+            "XDG_CONFIG_HOME": str(req_dir / ".config"),
+            "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
+            "AGY_CLI_DISABLE_AUTO_UPDATE": "1",
+        }
+        prompt = f"{system_text}\n\n{user_text}".strip() if system_text else user_text
+        argv = [
+            self.agy_bin,
+            "--no-server",
+            "--disable-slash-commands",
+            "--output-format",
+            "json",
+            "--settings",
+            str(settings_path),
+            "--model",
+            model_name,
+        ]
+        if schema is not None:
+            schema_file = cli_dir / "json-schema.json"
+            schema_file.write_text(
+                json.dumps(schema, ensure_ascii=False), encoding="utf-8"
+            )
+            argv.extend(["--json-schema", str(schema_file)])
+        argv.append(f"--print={prompt}")
+        rc, stdout, stderr = self._call_runner(
+            argv,
+            env=_clean_base_env(env_extra),
+            cwd=req_dir,
+            stdin_text="",
+            timeout=self.request_timeout,
+            cancel_event=cancel_event,
+        )
+        return _parse_agy_output(stdout, stderr, rc)
+
     def list_opencode_models(self) -> dict[str, Any]:
         """Query the live `opencode models --standalone` list for the active OpenCode credentials."""
         with self._lock:
@@ -1831,12 +2243,13 @@ class HarnessHandler(http.server.BaseHTTPRequestHandler):
             if path == "/auth/status" and self.command == "GET":
                 return self._send_json(200, state.auth_status())
             if (
-                path
-                in ("/auth/claude/start", "/auth/codex/start", "/auth/opencode/start")
+                path.startswith("/auth/")
+                and path.endswith("/start")
                 and self.command == "POST"
             ):
-                harness = path.split("/")[2]
-                return self._send_json(200, state.start_interactive_auth(harness))
+                harness = path[len("/auth/") : -len("/start")]
+                if harness in HARNESSES:
+                    return self._send_json(200, state.start_interactive_auth(harness))
             if (
                 path.startswith("/auth/")
                 and "/status/" in path
@@ -1852,13 +2265,23 @@ class HarnessHandler(http.server.BaseHTTPRequestHandler):
                     return self._send_json(
                         200, state.poll_interactive_auth(parts[2], parts[4])
                     )
-            if path.startswith("/auth/claude/code/") and self.command == "POST":
-                sid = path[len("/auth/claude/code/") :]
-                body = self._read_json()
-                code = str(body.get("code") or "").strip()
-                return self._send_json(
-                    200, state.submit_interactive_code("claude", sid, code)
-                )
+            if (
+                path.startswith("/auth/")
+                and "/code/" in path
+                and self.command == "POST"
+            ):
+                parts = path.split("/")
+                if (
+                    len(parts) == 5
+                    and parts[1] == "auth"
+                    and parts[3] == "code"
+                    and parts[2] in HARNESSES
+                ):
+                    body = self._read_json()
+                    code = str(body.get("code") or "").strip()
+                    return self._send_json(
+                        200, state.submit_interactive_code(parts[2], parts[4], code)
+                    )
             if path == "/auth/claude/token" and self.command == "POST":
                 body = self._read_json()
                 token = str(body.get("token") or "").strip()

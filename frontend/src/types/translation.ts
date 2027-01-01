@@ -243,7 +243,7 @@ export interface TranslationLimitsBody {
   job_cap: number | null;
 }
 
-export type HarnessName = "claude" | "codex" | "opencode";
+export type HarnessName = "claude" | "codex" | "opencode" | "agy";
 
 export interface HarnessEntryStatus {
   authenticated: boolean;

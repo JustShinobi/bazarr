@@ -32,6 +32,7 @@ function makeStatus(
       claude: { authenticated: false, method: null },
       codex: { authenticated: false, method: null },
       opencode: { authenticated: false, method: null },
+      agy: { authenticated: false, method: null },
     },
     ...overrides,
   };

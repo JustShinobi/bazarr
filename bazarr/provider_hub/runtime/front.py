@@ -133,13 +133,18 @@ _AI_HARNESS_ROUTES: tuple[tuple[str, "re.Pattern[str]"], ...] = (
     ("GET", re.compile(r"\A/models/opencode\Z")),
     ("POST", re.compile(r"\A/v1/chat/completions\Z")),
     ("GET", re.compile(r"\A/auth/status\Z")),
-    ("POST", re.compile(r"\A/auth/(?:claude|codex|opencode)/(?:start|token|sync)\Z")),
+    (
+        "POST",
+        re.compile(r"\A/auth/(?:claude|codex|opencode|agy)/(?:start|token|sync)\Z"),
+    ),
     (
         "GET",
-        re.compile(r"\A/auth/(?:claude|codex|opencode)/status/[A-Za-z0-9_-]{8,64}\Z"),
+        re.compile(
+            r"\A/auth/(?:claude|codex|opencode|agy)/status/[A-Za-z0-9_-]{8,64}\Z"
+        ),
     ),
-    ("POST", re.compile(r"\A/auth/claude/code/[A-Za-z0-9_-]{8,64}\Z")),
-    ("DELETE", re.compile(r"\A/auth/(?:claude|codex|opencode)\Z")),
+    ("POST", re.compile(r"\A/auth/(?:claude|agy)/code/[A-Za-z0-9_-]{8,64}\Z")),
+    ("DELETE", re.compile(r"\A/auth/(?:claude|codex|opencode|agy)\Z")),
 )
 _WHISPER_GPU_ROUTES: tuple[tuple[str, "re.Pattern[str]"], ...] = (
     ("GET", re.compile(r"\A/health\Z")),

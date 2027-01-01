@@ -21,6 +21,7 @@ export const HARNESS_LABELS: Record<HarnessName, string> = {
   claude: "Claude Code",
   codex: "Codex CLI",
   opencode: "OpenCode",
+  agy: "Antigravity CLI",
 };
 
 export const HARNESS_BACKEND_TYPE_MAP: Record<string, HarnessName> = {
@@ -66,7 +67,12 @@ export function harnessOfConnection(
     .trim()
     .toLowerCase();
   const prefix = rawModel.split("/")[0];
-  if (prefix === "claude" || prefix === "codex" || prefix === "opencode") {
+  if (
+    prefix === "claude" ||
+    prefix === "codex" ||
+    prefix === "opencode" ||
+    prefix === "agy"
+  ) {
     return prefix;
   }
   return null;
@@ -80,7 +86,7 @@ export function harnessAuthLabel(
     case "claude_oauth":
       return "Claude account";
     case "oauth":
-      return "Setup-token";
+      return harness === "agy" ? "Google account" : "Setup-token";
     case "device_auth":
       return harness === "codex" ? "ChatGPT account" : "OpenCode account";
     case "auth_json":

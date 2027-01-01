@@ -71,6 +71,7 @@ const HarnessAuthSection: FunctionComponent<HarnessAuthSectionProps> = ({
   const [manualOpen, setManualOpen] = useState(false);
   const [claudeToken, setClaudeToken] = useState("");
   const [codexManual, setCodexManual] = useState("");
+  const [agyToken, setAgyToken] = useState("");
   const [opencodeKey, setOpencodeKey] = useState("");
   const [opencodeMode, setOpencodeMode] = useState<"zen" | "go" | "api_key">(
     "zen",
@@ -189,7 +190,7 @@ const HarnessAuthSection: FunctionComponent<HarnessAuthSectionProps> = ({
     setNotice(null);
     try {
       const res = await submitCode.mutateAsync({
-        harness: "claude",
+        harness,
         sessionId: authSession.sessionId,
         code: claudeOAuthCode.trim(),
       });
@@ -198,7 +199,7 @@ const HarnessAuthSection: FunctionComponent<HarnessAuthSectionProps> = ({
         setClaudeOAuthCode("");
         setNotice({
           tone: "teal",
-          text: "Claude Code sign-in completed and saved encrypted on Bazarr+.",
+          text: `${HARNESS_LABELS[harness]} sign-in completed and saved encrypted on Bazarr+.`,
         });
         void refetchStatus();
         onAuthChangedRef.current?.();
@@ -206,7 +207,7 @@ const HarnessAuthSection: FunctionComponent<HarnessAuthSectionProps> = ({
         setAuthSession(null);
         setNotice({
           tone: "red",
-          text: res.error || "Claude Code authorization failed.",
+          text: res.error || `${HARNESS_LABELS[harness]} authorization failed.`,
         });
       } else {
         setAuthSession((prev) =>
@@ -304,14 +305,18 @@ const HarnessAuthSection: FunctionComponent<HarnessAuthSectionProps> = ({
       ? "Sign in with ChatGPT"
       : harness === "opencode"
         ? "Sign in with OpenCode"
-        : "Sign in with Claude";
+        : harness === "agy"
+          ? "Sign in with Google"
+          : "Sign in with Claude";
 
   const manualToggleLabel =
     harness === "codex"
       ? "Use auth.json or API key instead"
       : harness === "opencode"
         ? "Use Zen or Go API key instead"
-        : "Use setup-token or Anthropic API key instead";
+        : harness === "agy"
+          ? "Use token JSON instead"
+          : "Use setup-token or Anthropic API key instead";
 
   return (
     <Stack
@@ -502,17 +507,23 @@ const HarnessAuthSection: FunctionComponent<HarnessAuthSectionProps> = ({
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      Claude sign-in page
+                      {harness === "agy"
+                        ? "Google sign-in page"
+                        : "Claude sign-in page"}
                     </Anchor>
                   ) : (
-                    "the Claude verification link"
+                    "the sign-in verification link"
                   )}{" "}
                   and authorize access.
                 </Text>
                 <Group align="flex-end" gap="xs" wrap="wrap">
                   <TextInput
-                    label="2. Paste the authorization code from Claude"
-                    placeholder="Paste code shown after authorizing"
+                    label={
+                      harness === "agy"
+                        ? "2. Paste the authorization code from Antigravity CLI"
+                        : "2. Paste the authorization code from Claude"
+                    }
+                    placeholder="Paste code or full callback URL"
                     value={claudeOAuthCode}
                     onChange={(e) => setClaudeOAuthCode(e.currentTarget.value)}
                     style={{ flex: 1, minWidth: 220 }}
@@ -528,8 +539,8 @@ const HarnessAuthSection: FunctionComponent<HarnessAuthSectionProps> = ({
                 </Group>
                 {authSession.codeSubmitted && (
                   <Text size="xs" c="dimmed">
-                    Authorization code submitted. Waiting for Claude Code to
-                    finish signing in...
+                    Authorization code submitted. Waiting for{" "}
+                    {HARNESS_LABELS[harness]} to finish signing in...
                   </Text>
                 )}
               </Stack>
@@ -604,6 +615,32 @@ const HarnessAuthSection: FunctionComponent<HarnessAuthSectionProps> = ({
             }}
           >
             Save auth
+          </Button>
+        </Group>
+      )}
+
+      {manualOpen && harness === "agy" && (
+        <Group align="flex-end" gap="xs" wrap="wrap">
+          <Textarea
+            label="Paste the Antigravity OAuth token JSON"
+            placeholder='{"token": {"access_token": "...", "refresh_token": "..."}, "auth_method": "consumer"}'
+            minRows={2}
+            value={agyToken}
+            onChange={(e) => setAgyToken(e.currentTarget.value)}
+            style={{ flex: 1, minWidth: 220 }}
+          />
+          <Button
+            size="sm"
+            variant="default"
+            loading={saveToken.isPending}
+            disabled={!agyToken.trim()}
+            onClick={() =>
+              void runSaveToken({ token_json: agyToken.trim() }, () =>
+                setAgyToken(""),
+              )
+            }
+          >
+            Save token
           </Button>
         </Group>
       )}

@@ -1,5 +1,5 @@
 # coding=utf-8
-"""REST endpoints for configuring and authenticating CLI AI harnesses (`claude`, `codex`, `opencode`)."""
+"""REST endpoints for configuring and authenticating CLI AI harnesses (`claude`, `codex`, `opencode`, `agy`)."""
 
 from __future__ import annotations
 

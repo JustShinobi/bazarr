@@ -305,7 +305,15 @@ _orig_open = ai_harness.open_translation_lease
 def test_encrypted_store_and_lease_credential_sync(tmp_path, monkeypatch):
     monkeypatch.setenv("BAZARR_CONFIG_DIR", str(tmp_path))
     secret = "sk-ant-oat01-ultra-secret-value-999999"
+    agy_token = {
+        "token": {
+            "access_token": "ya29.lease-test-access",
+            "refresh_token": "1//lease-test-refresh",
+        },
+        "auth_method": "consumer",
+    }
     ai_harness.save_harness_token("claude", {"token": secret}, config_dir=tmp_path)
+    ai_harness.save_harness_token("agy", {"token_json": agy_token}, config_dir=tmp_path)
 
     store_file = ai_harness.auth_store_path(tmp_path)
     assert store_file.is_file()
@@ -391,6 +399,31 @@ def test_encrypted_store_and_lease_credential_sync(tmp_path, monkeypatch):
                     == f"http://127.0.0.1:{srv.server_address[1]}/v1"
                 )
                 assert sec_o["api_key"] == "ext-bearer-tok"
+
+        # The legacy openai_compatible sentinel row also leases an agy model and syncs its token.
+        cfg_agy = {
+            "id": "c-agy",
+            "type": "openai_compatible",
+            "settings": {
+                "base_url": ai_harness.MANAGED_HARNESS_URL,
+                "model": "agy/gemini-helium-high",
+            },
+        }
+        sec_agy: dict[str, str] = {}
+        with ai_harness.leased_connection(cfg_agy, sec_agy):
+            assert (
+                cfg_agy["settings"]["base_url"]
+                == f"http://127.0.0.1:{srv.server_address[1]}/v1"
+            )
+            assert sec_agy["api_key"] == "ext-bearer-tok"
+            assert (
+                harness_state.auth_status()["harnesses"]["agy"]["authenticated"] is True
+            )
+            assert harness_state.auth_status()["harnesses"]["agy"]["method"] == "oauth"
+            assert harness_state._creds["agy"] == {
+                "method": "oauth",
+                "token_json": agy_token,
+            }
 
         # Custom non-sentinel base_url on a harness backend is left untouched.
         cfg_custom = {
@@ -675,6 +708,7 @@ def test_harness_api_routes_status_auth_and_clear(tmp_path, monkeypatch):
         "claude": {"authenticated": False, "method": None},
         "codex": {"authenticated": False, "method": None},
         "opencode": {"authenticated": False, "method": None},
+        "agy": {"authenticated": False, "method": None},
     }
 
     # 2. Save Claude setup-token -> encrypted persistence + reflected in status.
@@ -696,6 +730,42 @@ def test_harness_api_routes_status_auth_and_clear(tmp_path, monkeypatch):
         "authenticated": True,
         "method": "oauth",
     }
+
+    # 2b. Save an Antigravity (agy) OAuth token JSON -> encrypted persistence + status.
+    agy_token = {
+        "token": {
+            "access_token": "ya29.agy-api-test-access-token",
+            "refresh_token": "1//agy-api-test-refresh-token",
+            "token_type": "Bearer",
+        },
+        "auth_method": "consumer",
+        "id_token_email": "operator@example.com",
+    }
+    resp = client.post(
+        "/api/translation/harness/agy/auth/token",
+        json={"token_json": json.dumps(agy_token)},
+        headers=hdrs,
+    )
+    assert resp.status_code == 200
+    assert resp.get_json() == {
+        "harness": "agy",
+        "authenticated": True,
+        "method": "oauth",
+    }
+    assert ai_harness.load_harness_credentials("agy", config_dir=tmp_path) == {
+        "method": "oauth",
+        "token_json": agy_token,
+    }
+    assert client.get("/api/translation/harness/status", headers=hdrs).get_json()[
+        "harnesses"
+    ]["agy"] == {"authenticated": True, "method": "oauth"}
+    # A token JSON without an OAuth token object is refused.
+    resp = client.post(
+        "/api/translation/harness/agy/auth/token",
+        json={"token_json": {"auth_method": "consumer"}},
+        headers=hdrs,
+    )
+    assert resp.status_code == 400
 
     # 3. Removed /models and /connect routes are no longer registered.
     assert (
@@ -852,6 +922,21 @@ def test_migrate_legacy_harness_connections(tmp_path):
             ),
             TableTranslatorConnection(
                 instance_id=inst.id,
+                position=4,
+                backend_type="openai_compatible",
+                model="agy/gemini-helium-high",
+                settings_json=json.dumps(
+                    {
+                        "preset": "custom",
+                        "base_url": ai_harness.MANAGED_HARNESS_URL,
+                        "parallel_batches": 1,
+                    }
+                ),
+                enabled=1,
+                revision=1,
+            ),
+            TableTranslatorConnection(
+                instance_id=inst.id,
                 position=3,
                 backend_type="openai_compatible",
                 model="qwen2.5",
@@ -886,6 +971,8 @@ def test_migrate_legacy_harness_connections(tmp_path):
         assert by_model["codex/gpt-6-luna"].backend_type == "codex_cli"
         assert "preset" not in store.settings_of(by_model["codex/gpt-6-luna"])
         assert by_model["opencode/big-pickle"].backend_type == "opencode"
+        # agy has no first-class plugin back end yet, so its sentinel row stays openai_compatible.
+        assert by_model["agy/gemini-helium-high"].backend_type == "openai_compatible"
         assert by_model["qwen2.5"].backend_type == "openai_compatible"
         assert store.settings_of(by_model["qwen2.5"])["preset"] == "lmstudio"
 

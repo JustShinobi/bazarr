@@ -246,6 +246,7 @@ describe("external URL sink validation and ModelDetails fetch hardening", () => 
             codex: { authenticated: false, method: null },
             claude: { authenticated: false, method: null },
             opencode: { authenticated: false, method: null },
+            agy: { authenticated: false, method: null },
           },
         }),
       ),

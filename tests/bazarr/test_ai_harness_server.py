@@ -921,6 +921,227 @@ print(json.dumps({{"type": "text", "part": {{"text": "fast-ok"}}}}))
         server.server_close()
 
 
+def test_agy_invocation_writes_oauth_token_and_parses_json_output(tmp_path):
+    captured = {}
+    token_bundle = {
+        "token": {"access_token": "ya29.access-token", "refresh_token": "1//refresh"},
+        "auth_method": "consumer",
+    }
+
+    def fake_runner(argv, *, env, cwd, stdin_text, timeout):
+        captured["argv"] = list(argv)
+        captured["env"] = dict(env)
+        captured["cwd"] = cwd
+        captured["stdin"] = stdin_text
+        token_path = cwd / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
+        captured["token"] = json.loads(token_path.read_text(encoding="utf-8"))
+        captured["token_mode"] = stat.S_IMODE(token_path.stat().st_mode)
+        captured["settings"] = json.loads(
+            (cwd / ".gemini" / "antigravity-cli" / "settings.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        return (
+            0,
+            json.dumps(
+                {
+                    "status": "SUCCESS",
+                    "response": "Olá mundo\n",
+                    "usage": {
+                        "input_tokens": 21,
+                        "output_tokens": 3,
+                        "total_tokens": 24,
+                    },
+                }
+            ),
+            "",
+        )
+
+    state = SERVER_MOD.HarnessState(
+        state_dir=tmp_path, agy_bin="/usr/local/bin/agy", runner=fake_runner
+    )
+    state.set_credentials("agy", {"method": "oauth", "token_json": token_bundle})
+
+    reply = state.chat_completion(
+        {
+            "model": "agy/gemini-helium-high",
+            "messages": [
+                {"role": "system", "content": "Translate subtitles."},
+                {"role": "user", "content": "Hello world"},
+            ],
+        }
+    )
+    assert reply["choices"][0]["message"]["content"] == "Olá mundo"
+    assert reply["usage"] == {
+        "prompt_tokens": 21,
+        "completion_tokens": 3,
+        "total_tokens": 24,
+    }
+    argv = captured["argv"]
+    assert argv[0] == "/usr/local/bin/agy"
+    assert "--no-server" in argv
+    assert "--disable-slash-commands" in argv
+    assert argv[argv.index("--output-format") + 1] == "json"
+    assert argv[argv.index("--model") + 1] == "gemini-helium-high"
+    assert argv[-1].startswith("--print=")
+    assert "Translate subtitles." in argv[-1]
+    assert "Hello world" in argv[-1]
+    assert captured["stdin"] == ""
+    assert captured["token"] == token_bundle
+    assert captured["token_mode"] == 0o600
+    assert captured["env"]["HOME"] == str(captured["cwd"])
+    assert captured["env"]["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"] == "1"
+    assert "command(*)" in captured["settings"]["permissions"]["deny"]
+
+    # A requested JSON schema travels as a file and structured_output wins.
+    def schema_runner(argv, *, env, cwd, stdin_text, timeout):
+        captured["schema_argv"] = list(argv)
+        captured["schema_file"] = json.loads(
+            Path(argv[argv.index("--json-schema") + 1]).read_text(encoding="utf-8")
+        )
+        return (
+            0,
+            json.dumps(
+                {
+                    "status": "SUCCESS",
+                    "response": "ok\n",
+                    "structured_output": {"translations": []},
+                    "usage": {"input_tokens": 9, "output_tokens": 2},
+                }
+            ),
+            "",
+        )
+
+    state2 = SERVER_MOD.HarnessState(
+        state_dir=tmp_path / "s2", agy_bin="/usr/local/bin/agy", runner=schema_runner
+    )
+    state2.set_credentials("agy", {"method": "oauth", "token_json": token_bundle})
+    reply2 = state2.chat_completion(
+        {
+            "model": "agy/gemini-helium-high",
+            "messages": [{"role": "user", "content": "Hello"}],
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "schema": {
+                        "type": "object",
+                        "properties": {"translations": {"type": "array"}},
+                    }
+                },
+            },
+        }
+    )
+    assert reply2["choices"][0]["message"]["content"] == '{"translations": []}'
+    assert reply2["usage"] == {
+        "prompt_tokens": 9,
+        "completion_tokens": 2,
+        "total_tokens": 11,
+    }
+    assert captured["schema_file"]["properties"]["translations"]["type"] == "array"
+    assert "--json-schema" in captured["schema_argv"]
+    assert captured["schema_argv"][-1].startswith("--print=")
+
+
+def test_agy_error_status_mapping(tmp_path):
+    state = SERVER_MOD.HarnessState(
+        state_dir=tmp_path,
+        agy_bin="/usr/local/bin/agy",
+        runner=lambda argv, *, env, cwd, stdin_text, timeout: (
+            1,
+            json.dumps(
+                {
+                    "status": "ERROR",
+                    "error": "not signed in; run 'agy login' to sign in",
+                }
+            ),
+            "",
+        ),
+    )
+    state.set_credentials(
+        "agy", {"method": "oauth", "token_json": {"token": {"access_token": "x"}}}
+    )
+    with pytest.raises(SERVER_MOD.HarnessHttpError) as unauth:
+        state.chat_completion(
+            {
+                "model": "agy/gemini-helium-high",
+                "messages": [{"role": "user", "content": "hi"}],
+            }
+        )
+    assert unauth.value.status == 401
+
+    state._runner = lambda argv, *, env, cwd, stdin_text, timeout: (
+        1,
+        json.dumps(
+            {
+                "status": "ERROR",
+                "error": 'invalid model selection (--model "nope"): model nope is not recognized',
+            }
+        ),
+        "error: invalid model selection",
+    )
+    with pytest.raises(SERVER_MOD.HarnessHttpError) as bad_model:
+        state.chat_completion(
+            {"model": "agy/nope", "messages": [{"role": "user", "content": "hi"}]}
+        )
+    assert bad_model.value.status == 400
+
+    state._runner = lambda argv, *, env, cwd, stdin_text, timeout: (
+        0,
+        "",
+        "",
+    )
+    with pytest.raises(SERVER_MOD.HarnessHttpError) as empty:
+        state.chat_completion(
+            {
+                "model": "agy/gemini-helium-high",
+                "messages": [{"role": "user", "content": "hi"}],
+            }
+        )
+    assert empty.value.status == 502
+
+
+def test_agy_login_session_accepts_code_and_returns_token_bundle(tmp_path):
+    agy_stub = _write_exec(
+        tmp_path / "agy",
+        """
+import json, os, pathlib, sys
+if sys.argv[1:] == ["login", "--no-browser"]:
+    print("Open this URL in a browser to sign in with Google:", flush=True)
+    print("  https://accounts.google.com/o/oauth2/auth?client_id=test&state=xyz", flush=True)
+    print("Paste the authorization code (or full callback URL) and press Enter:", flush=True)
+    code = sys.stdin.readline().strip()
+    if not code.startswith("4/test-code"):
+        sys.exit(2)
+    home = pathlib.Path(os.environ["HOME"])
+    token_path = home / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
+    token_path.parent.mkdir(parents=True, exist_ok=True)
+    token_path.write_text(json.dumps({
+        "token": {"access_token": "ya29.stub", "refresh_token": "1//stub"},
+        "auth_method": "consumer",
+    }))
+    sys.exit(0)
+sys.exit(1)
+""",
+    )
+    state = SERVER_MOD.HarnessState(state_dir=tmp_path / "state", agy_bin=agy_stub)
+    started = state.start_interactive_auth("agy")
+    sid = started["session_id"]
+    assert started["needs_code"] is True
+    assert started["status"] == "awaiting_code"
+    assert "accounts.google.com" in (started["verification_url"] or "")
+
+    completed = state.submit_interactive_code("agy", sid, "4/test-code")
+    assert completed["status"] == "complete"
+    assert completed["auth_bundle"] == {
+        "method": "oauth",
+        "token_json": {
+            "token": {"access_token": "ya29.stub", "refresh_token": "1//stub"},
+            "auth_method": "consumer",
+        },
+    }
+    assert state.auth_status()["harnesses"]["agy"]["authenticated"] is True
+
+
 def test_resolve_bind_host_defaults_safely_and_honors_explicit_override(caplog):
     import logging
 

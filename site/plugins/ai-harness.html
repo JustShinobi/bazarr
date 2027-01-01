@@ -151,6 +151,7 @@
         <li>Install <strong>AI Harness</strong> from <strong>Plugin Hub &gt; Marketplace</strong> (or set <code>AI_HARNESS_URL</code> for a standalone container).</li>
         <li>Open <strong>Translation &gt; Engine</strong> (<code>/translation?tab=engine</code>) and click <strong>Add a back end</strong>.</li>
         <li>Select <strong>Claude Code</strong>, <strong>Codex CLI</strong>, or <strong>OpenCode</strong>, complete the guided sign-in / credential step, pick a model, and click <strong>Test</strong>.</li>
+        <li><strong>Antigravity CLI (<code>agy</code>):</strong> add an <strong>OpenAI-compatible</strong> back end whose server address is the harness sentinel (<code>http://ai-harness.bazarr.internal:8080/v1</code>) and whose model starts with <code>agy/</code> (for example <code>agy/gemini-helium-high</code>). Select it from the harness model list, then sign in with Google or paste an exported Antigravity token JSON in the Antigravity panel that appears for the connection.</li>
         <li>Order the harness back end where you want it in your failover chain (for example, primary CLI subscription first, falling back to an OpenRouter flash model if the CLI hits a rate or quota limit).</li>
       </ol>
 
