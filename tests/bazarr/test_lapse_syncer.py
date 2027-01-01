@@ -165,9 +165,10 @@ def _recorded_args(tmp_path):
 
 
 def test_lapse_is_registered_as_fourth_sync_engine():
-    assert SYNC_ENGINES == ("ffsubsync", "autosubsync", "alass", "lapse")
+    assert SYNC_ENGINES == ("ffsubsync", "autosubsync", "alass", "lapse", "elasticsync")
     assert DEFAULT_ENABLED_ENGINES == ["ffsubsync", "autosubsync", "alass"]
     assert ENGINE_LABELS["lapse"] == "LAPSE"
+    assert ENGINE_LABELS["elasticsync"] == "ElasticSync"
     assert (
         str(engine_output_path("/media/Movie.en.srt", "lapse"))
         == "/media/Movie.en.lapse.srt"
@@ -213,6 +214,12 @@ def test_lapse_remains_usable_on_cpus_without_numpy_flags(monkeypatch):
     )
     assert cpu_features.usable_sync_engines(
         ["ffsubsync", "lapse", "autosubsync", "alass"]
+    ) == [
+        "lapse",
+        "alass",
+    ]
+    assert cpu_features.usable_sync_engines(
+        ["ffsubsync", "lapse", "autosubsync", "alass", "elasticsync"]
     ) == [
         "lapse",
         "alass",

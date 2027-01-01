@@ -518,7 +518,7 @@ def test_startup_warning_is_one_clear_line(cpu_without_sse42, caplog):
     assert len(warnings) == 1
     text = warnings[0].getMessage()
     assert "SSE4.2 and POPCNT" in text
-    assert "cannot run on this CPU" in text and "ffsubsync and autosubsync" in text
+    assert "cannot run on this CPU" in text and "ffsubsync, autosubsync and elasticsync" in text
     assert "ALASS" in text and "still works" in text
 
 
