@@ -144,5 +144,14 @@ describe("stripTrailingSlashes", () => {
         }),
       ),
     ).toBe("claude");
+    expect(
+      harnessOfConnection(
+        connection(2, {
+          backend_type: "openai_compatible",
+          model: "agy/gemini-helium-high",
+          values: { base_url: MANAGED_HARNESS_URL },
+        }),
+      ),
+    ).toBe("agy");
   });
 });
