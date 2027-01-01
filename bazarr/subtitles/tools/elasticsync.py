@@ -20,7 +20,10 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 import pysubs2
 
-from subtitles.tools.subsync_engines import MissingSyncEngineError, SyncEngineDeclinedError
+from subtitles.tools.subsync_engines import (
+    MissingSyncEngineError,
+    SyncEngineDeclinedError,
+)
 from utilities.binaries import get_binary
 
 logger = logging.getLogger(__name__)
@@ -191,7 +194,9 @@ def build_similarity_matrix(
             lexical = max(token_sim, trigram_sim)
 
             # 2. Cross-language structural & anchor similarity
-            dur_ratio = min(tc.duration, ref_durations[j]) / max(tc.duration, ref_durations[j])
+            dur_ratio = min(tc.duration, ref_durations[j]) / max(
+                tc.duration, ref_durations[j]
+            )
             len_ratio = min(t_len, ref_lengths[j]) / max(t_len, ref_lengths[j])
 
             anchor_bonus = 0.0
@@ -205,9 +210,13 @@ def build_similarity_matrix(
                 anchor_bonus += 0.12
 
             # Temporal proximity prior (soft decay over max_time_window_seconds)
-            proximity = max(0.0, 1.0 - (abs(tc.start - rc.start) / max_time_window_seconds))
+            proximity = max(
+                0.0, 1.0 - (abs(tc.start - rc.start) / max_time_window_seconds)
+            )
 
-            structural = (0.45 * dur_ratio + 0.35 * len_ratio + 0.20 * proximity) + anchor_bonus
+            structural = (
+                0.45 * dur_ratio + 0.35 * len_ratio + 0.20 * proximity
+            ) + anchor_bonus
             score = max(lexical * 0.85 + structural * 0.35, structural * 0.75)
             if score >= DEFAULT_PAIR_MIN_WEIGHT:
                 weights[i, j] = min(1.5, score)
@@ -312,7 +321,9 @@ def rolling_median(
         eff_win = min(window, max(3, (seg_len // 2) | 1))
         half = max(1, eff_win // 2)
         for i in range(seg_len):
-            out[start_idx + i] = np.median(seg[max(0, i - half) : min(seg_len, i + half + 1)])
+            out[start_idx + i] = np.median(
+                seg[max(0, i - half) : min(seg_len, i + half + 1)]
+            )
     return out
 
 
@@ -336,7 +347,9 @@ def fit_elastic_curve(
     smooth_resid = rolling_median(raw_residuals[inlier_band], window=window)
     # Enforce monotonic time progression
     yi = np.maximum.accumulate(scale * xi + intercept + smooth_resid)
-    prelim_curve = ElasticCurve(xi, yi, inlier_band, scale, intercept, np.array([], dtype=np.float64))
+    prelim_curve = ElasticCurve(
+        xi, yi, inlier_band, scale, intercept, np.array([], dtype=np.float64)
+    )
 
     errors = np.array(
         [abs(float(yy) - prelim_curve.map_time(float(xx))) for xx, yy in zip(x, y)],
@@ -398,7 +411,12 @@ def align_subtitles_elastic(
 
     inlier_ratio = float(curve.inliers.mean()) if len(curve.inliers) else 0.0
     mean_error = float(curve.residuals.mean()) if len(curve.residuals) else 0.0
-    quality = max(0.0, min(1.0, 0.7 * inlier_ratio + 0.3 * max(0.0, 1.0 - mean_error / max_mean_error)))
+    quality = max(
+        0.0,
+        min(
+            1.0, 0.7 * inlier_ratio + 0.3 * max(0.0, 1.0 - mean_error / max_mean_error)
+        ),
+    )
 
     if inlier_ratio < min_inlier_ratio or mean_error > max_mean_error:
         raise SyncEngineDeclinedError(
@@ -409,9 +427,7 @@ def align_subtitles_elastic(
         )
 
     snapped = {
-        m.target_idx: m
-        for m, is_inlier in zip(matches, curve.inliers)
-        if is_inlier
+        m.target_idx: m for m, is_inlier in zip(matches, curve.inliers) if is_inlier
     }
 
     aligned = pysubs2.SSAFile()
@@ -484,7 +500,9 @@ def _extract_embedded_subtitle_track(
     ffprobe_exe = get_binary("ffprobe") or "ffprobe"
     ffmpeg_exe = get_binary("ffmpeg") or "ffmpeg"
 
-    chosen_spec = stream_spec if (stream_spec and str(stream_spec).startswith("s:")) else None
+    chosen_spec = (
+        stream_spec if (stream_spec and str(stream_spec).startswith("s:")) else None
+    )
     if not chosen_spec:
         probe_cmd = [
             ffprobe_exe,
@@ -509,7 +527,9 @@ def _extract_embedded_subtitle_track(
                     chosen_spec = f"s:{sub_pos}"
                     break
         except Exception:
-            logger.debug("elasticsync ffprobe inspection failed on %s", video_path, exc_info=True)
+            logger.debug(
+                "elasticsync ffprobe inspection failed on %s", video_path, exc_info=True
+            )
             return None
 
     if not chosen_spec:
@@ -529,11 +549,17 @@ def _extract_embedded_subtitle_track(
         temp_srt,
     ]
     try:
-        subprocess.run(extract_cmd, capture_output=True, text=True, timeout=120, check=True)
+        subprocess.run(
+            extract_cmd, capture_output=True, text=True, timeout=120, check=True
+        )
         if os.path.isfile(temp_srt) and os.path.getsize(temp_srt) > 0:
             return temp_srt
     except Exception:
-        logger.debug("elasticsync ffmpeg subtitle extraction failed on %s", video_path, exc_info=True)
+        logger.debug(
+            "elasticsync ffmpeg subtitle extraction failed on %s",
+            video_path,
+            exc_info=True,
+        )
     if os.path.exists(temp_srt):
         try:
             os.unlink(temp_srt)
@@ -551,13 +577,19 @@ def run_elasticsync(
 ) -> Dict[str, Any]:
     """Run elastic subtitle alignment and write the synchronized file to output_file."""
     if not subtitle_file or not os.path.isfile(subtitle_file):
-        raise MissingSyncEngineError("elasticsync", f"Source subtitle not found: {subtitle_file}")
+        raise MissingSyncEngineError(
+            "elasticsync", f"Source subtitle not found: {subtitle_file}"
+        )
 
     extracted_temp: Optional[str] = None
     ref_sub_path: Optional[str] = None
 
     try:
-        if reference and os.path.isfile(reference) and reference.lower().endswith(SUBTITLE_EXTENSIONS):
+        if (
+            reference
+            and os.path.isfile(reference)
+            and reference.lower().endswith(SUBTITLE_EXTENSIONS)
+        ):
             ref_sub_path = reference
         else:
             media_file = (
@@ -569,7 +601,9 @@ def run_elasticsync(
             if not spec and isinstance(reference, str) and reference.startswith("s:"):
                 spec = reference
             if media_file:
-                extracted_temp = _extract_embedded_subtitle_track(media_file, stream_spec=spec)
+                extracted_temp = _extract_embedded_subtitle_track(
+                    media_file, stream_spec=spec
+                )
                 ref_sub_path = extracted_temp
 
         if not ref_sub_path or not os.path.isfile(ref_sub_path):

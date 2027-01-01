@@ -578,7 +578,9 @@ class GeminiTranslatorService:
         )
         samples = sample_dialogue_for_bible(original_subtitle)
         if not samples:
-            bible = normalize_bible({}, known_cast=known_cast, overview=meta.get("overview", ""))
+            bible = normalize_bible(
+                {}, known_cast=known_cast, overview=meta.get("overview", "")
+            )
             save_cached_bible(cache_id, bible)
             return bible
 
@@ -610,7 +612,11 @@ class GeminiTranslatorService:
         try:
             check_cancelled(self.cancel)
             response = requests.request(
-                "POST", url, headers=headers, data=payload, timeout=GEMINI_REQUEST_TIMEOUT
+                "POST",
+                url,
+                headers=headers,
+                data=payload,
+                timeout=GEMINI_REQUEST_TIMEOUT,
             )
             check_cancelled(self.cancel)
             if self._is_rate_limited_response(response):
@@ -618,11 +624,17 @@ class GeminiTranslatorService:
             response.raise_for_status()
             parts = json.loads(response.text)["candidates"][0]["content"]["parts"]
             raw_text = "".join(
-                part.get("text", "") for part in parts if isinstance(part, dict) and not part.get("thought")
+                part.get("text", "")
+                for part in parts
+                if isinstance(part, dict) and not part.get("thought")
             ).strip()
-            raw_text = re.sub(r"^```json\s*(.*?)\s*```$", r"\1", raw_text, flags=re.DOTALL).strip()
+            raw_text = re.sub(
+                r"^```json\s*(.*?)\s*```$", r"\1", raw_text, flags=re.DOTALL
+            ).strip()
             parsed = _loads_reply(raw_text)
-            bible = normalize_bible(parsed, known_cast=known_cast, overview=meta.get("overview", ""))
+            bible = normalize_bible(
+                parsed, known_cast=known_cast, overview=meta.get("overview", "")
+            )
             save_cached_bible(cache_id, bible)
             logger.info(
                 "Built Context Bible for %s (%d characters, %d glossary terms)",
@@ -634,8 +646,13 @@ class GeminiTranslatorService:
         except JobCancelled:
             raise
         except Exception as exc:
-            logger.debug("Context Bible LLM pre-pass skipped (%s); using metadata fallback", type(exc).__name__)
-            return normalize_bible({}, known_cast=known_cast, overview=meta.get("overview", ""))
+            logger.debug(
+                "Context Bible LLM pre-pass skipped (%s); using metadata fallback",
+                type(exc).__name__,
+            )
+            return normalize_bible(
+                {}, known_cast=known_cast, overview=meta.get("overview", "")
+            )
 
     def _resolve_audio_speaker_genders(self, scene_blocks: list) -> None:
         if not self.video_path or not os.path.isfile(self.video_path):
@@ -646,7 +663,9 @@ class GeminiTranslatorService:
         except OSError:
             return
 
-        ambiguous_cues = find_gender_ambiguous_cues(scene_blocks, bible=self.context_bible, max_probes=24)
+        ambiguous_cues = find_gender_ambiguous_cues(
+            scene_blocks, bible=self.context_bible, max_probes=24
+        )
         if not ambiguous_cues:
             return
 
@@ -667,7 +686,9 @@ class GeminiTranslatorService:
 
         for chunk_start in range(0, len(clips), 10):
             chunk = clips[chunk_start : chunk_start + 10]
-            payload = json.dumps(build_audio_gender_probe_payload(chunk), ensure_ascii=False)
+            payload = json.dumps(
+                build_audio_gender_probe_payload(chunk), ensure_ascii=False
+            )
             headers = {
                 "Content-Type": "application/json",
                 "x-goog-api-key": self.current_api_key,
@@ -675,7 +696,11 @@ class GeminiTranslatorService:
             try:
                 check_cancelled(self.cancel)
                 response = requests.request(
-                    "POST", url, headers=headers, data=payload, timeout=GEMINI_REQUEST_TIMEOUT
+                    "POST",
+                    url,
+                    headers=headers,
+                    data=payload,
+                    timeout=GEMINI_REQUEST_TIMEOUT,
                 )
                 check_cancelled(self.cancel)
                 if self._is_rate_limited_response(response):
@@ -683,9 +708,13 @@ class GeminiTranslatorService:
                 response.raise_for_status()
                 parts = json.loads(response.text)["candidates"][0]["content"]["parts"]
                 raw_text = "".join(
-                    part.get("text", "") for part in parts if isinstance(part, dict) and not part.get("thought")
+                    part.get("text", "")
+                    for part in parts
+                    if isinstance(part, dict) and not part.get("thought")
                 ).strip()
-                raw_text = re.sub(r"^```json\s*(.*?)\s*```$", r"\1", raw_text, flags=re.DOTALL).strip()
+                raw_text = re.sub(
+                    r"^```json\s*(.*?)\s*```$", r"\1", raw_text, flags=re.DOTALL
+                ).strip()
                 parsed = _loads_reply(raw_text)
                 if isinstance(parsed, dict):
                     for k in ("results", "cues", "data", "items"):
@@ -703,7 +732,9 @@ class GeminiTranslatorService:
             except JobCancelled:
                 raise
             except Exception as exc:
-                logger.debug("Audio gender micro-probe skipped (%s)", type(exc).__name__)
+                logger.debug(
+                    "Audio gender micro-probe skipped (%s)", type(exc).__name__
+                )
 
     def _build_generate_payload(
         self,
@@ -736,11 +767,7 @@ class GeminiTranslatorService:
             "contents": [
                 {
                     "role": "user",
-                    "parts": [
-                        {
-                            "text": json.dumps(user_body, ensure_ascii=False)
-                        }
-                    ]
+                    "parts": [{"text": json.dumps(user_body, ensure_ascii=False)}],
                 }
             ],
         }
@@ -777,7 +804,9 @@ class GeminiTranslatorService:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model_name}:generateContent"
 
         payload = json.dumps(
-            self._build_generate_payload(batch, previous_context=previous_context, next_context=next_context),
+            self._build_generate_payload(
+                batch, previous_context=previous_context, next_context=next_context
+            ),
             ensure_ascii=False,
         )
         headers = {
@@ -810,7 +839,14 @@ class GeminiTranslatorService:
 
             translated_lines = _loads_reply(result)
             if isinstance(translated_lines, dict):
-                for wrap_key in ("cues", "translations", "lines", "subtitles", "results", "data"):
+                for wrap_key in (
+                    "cues",
+                    "translations",
+                    "lines",
+                    "subtitles",
+                    "results",
+                    "data",
+                ):
                     if isinstance(translated_lines.get(wrap_key), list):
                         translated_lines = translated_lines[wrap_key]
                         break
@@ -1052,9 +1088,7 @@ class GeminiTranslatorService:
                                 for cue in block.cues
                             ]
                             last_idx = (
-                                int(block.cues[-1].index) + 1
-                                if block.cues
-                                else i + 1
+                                int(block.cues[-1].index) + 1 if block.cues else i + 1
                             )
                             try:
                                 start_time = time.time()
@@ -1072,9 +1106,7 @@ class GeminiTranslatorService:
                                     and (end_time - start_time < delay_time)
                                     and last_idx < total
                                 ):
-                                    time.sleep(
-                                        delay_time - (end_time - start_time)
-                                    )
+                                    time.sleep(delay_time - (end_time - start_time))
                             except Exception as e:
                                 self._clear_progress()
                                 raise e
@@ -1098,9 +1130,7 @@ class GeminiTranslatorService:
                             progress_message=self.source_srt_file,
                         )
 
-                        while (
-                            i < total or len(batch) > 0
-                        ) and not self.interrupt_flag:
+                        while (i < total or len(batch) > 0) and not self.interrupt_flag:
                             if i < total and len(batch) < self.batch_size:
                                 batch.append(
                                     SubtitleObject(
@@ -1115,9 +1145,7 @@ class GeminiTranslatorService:
 
                             try:
                                 start_time = time.time()
-                                self._process_batch(
-                                    batch, translated_subtitle, total
-                                )
+                                self._process_batch(batch, translated_subtitle, total)
                                 end_time = time.time()
 
                                 # Save progress after each batch
@@ -1128,9 +1156,7 @@ class GeminiTranslatorService:
                                     and (end_time - start_time < delay_time)
                                     and i < total
                                 ):
-                                    time.sleep(
-                                        delay_time - (end_time - start_time)
-                                    )
+                                    time.sleep(delay_time - (end_time - start_time))
 
                             except Exception as e:
                                 self._clear_progress()

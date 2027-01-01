@@ -115,9 +115,19 @@ def build_scene_blocks(
 
     for idx in range(max(0, start_index), len(subtitles)):
         sub = subtitles[idx]
-        start_sec = sub.start.total_seconds() if hasattr(sub.start, "total_seconds") else 0.0
-        end_sec = sub.end.total_seconds() if hasattr(sub.end, "total_seconds") else start_sec + 2.0
-        pause = (start_sec - prev_end) if prev_end is not None and start_sec >= prev_end else None
+        start_sec = (
+            sub.start.total_seconds() if hasattr(sub.start, "total_seconds") else 0.0
+        )
+        end_sec = (
+            sub.end.total_seconds()
+            if hasattr(sub.end, "total_seconds")
+            else start_sec + 2.0
+        )
+        pause = (
+            (start_sec - prev_end)
+            if prev_end is not None and start_sec >= prev_end
+            else None
+        )
 
         if current_cues:
             is_scene_break = (
@@ -127,7 +137,10 @@ def build_scene_blocks(
             )
             if is_scene_break or len(current_cues) >= effective_max:
                 prev_ctx = (
-                    [_clean_cue_text(c.content) for c in blocks[-1].cues[-context_lines:]]
+                    [
+                        _clean_cue_text(c.content)
+                        for c in blocks[-1].cues[-context_lines:]
+                    ]
                     if blocks and context_lines > 0
                     else []
                 )
@@ -171,7 +184,9 @@ def build_scene_blocks(
 
     if context_lines > 0 and len(blocks) > 1:
         for idx in range(len(blocks) - 1):
-            nxt = [_clean_cue_text(c.content) for c in blocks[idx + 1].cues[:context_lines]]
+            nxt = [
+                _clean_cue_text(c.content) for c in blocks[idx + 1].cues[:context_lines]
+            ]
             blocks[idx].next_context = [line for line in nxt if line]
 
     return blocks
@@ -274,7 +289,9 @@ def _lookup_local_media_metadata(
                 if ep_row and getattr(ep_row, "title", None):
                     info["episode_title"] = str(ep_row.title)
     except Exception:
-        logger.debug("Could not read local media metadata for Context Bible", exc_info=True)
+        logger.debug(
+            "Could not read local media metadata for Context Bible", exc_info=True
+        )
     return info
 
 
@@ -341,7 +358,9 @@ def fetch_tmdb_cast(
             if not char_name:
                 continue
             # Strip common suffixes like "(voice)" or "/ Self"
-            char_name = re.sub(r"\s*\(voice\)\s*$", "", char_name, flags=re.IGNORECASE).strip()
+            char_name = re.sub(
+                r"\s*\(voice\)\s*$", "", char_name, flags=re.IGNORECASE
+            ).strip()
             if not char_name:
                 continue
             characters.append(
@@ -401,7 +420,9 @@ def load_cached_bible(key: Optional[str]) -> Optional[Dict[str, Any]]:
                     _BIBLE_MEMORY_CACHE[key] = data
                 return dict(data)
         except Exception:
-            logger.debug("Failed reading cached Context Bible at %s", path, exc_info=True)
+            logger.debug(
+                "Failed reading cached Context Bible at %s", path, exc_info=True
+            )
     return None
 
 
@@ -414,7 +435,9 @@ def save_cached_bible(key: Optional[str], bible: Dict[str, Any]) -> None:
     if path:
         try:
             tmp = path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(bible, ensure_ascii=False, indent=2), encoding="utf-8")
+            tmp.write_text(
+                json.dumps(bible, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
             os.replace(tmp, path)
         except OSError:
             logger.debug("Could not persist Context Bible to %s", path, exc_info=True)
@@ -440,7 +463,9 @@ def normalize_bible(
             continue
         by_name[name.lower()] = {
             "name": name,
-            "gender": cast_item.get("gender") if cast_item.get("gender") in ("F", "M") else "?",
+            "gender": cast_item.get("gender")
+            if cast_item.get("gender") in ("F", "M")
+            else "?",
         }
 
     for char in data.get("characters") or []:
@@ -570,7 +595,9 @@ _GENDERED_STATE_RE = re.compile(
     r"hurt|healed|cured|blessed|cursed|saved|doomed|fucked|screwed)\b",
     re.IGNORECASE,
 )
-_SPEAKER_PREFIX_RE = re.compile(r"^\s*(?:\[([A-Za-z][A-Za-z0-9 ._-]{1,25})\]|([A-Z][A-Z0-9 ._-]{1,25}):)")
+_SPEAKER_PREFIX_RE = re.compile(
+    r"^\s*(?:\[([A-Za-z][A-Za-z0-9 ._-]{1,25})\]|([A-Z][A-Z0-9 ._-]{1,25}):)"
+)
 
 
 def is_first_person_gender_ambiguous(
@@ -609,7 +636,11 @@ def find_gender_ambiguous_cues(
     known_genders: Dict[str, str] = {}
     if isinstance(bible, dict):
         for ch in bible.get("characters") or []:
-            if isinstance(ch, dict) and ch.get("name") and ch.get("gender") in ("F", "M"):
+            if (
+                isinstance(ch, dict)
+                and ch.get("name")
+                and ch.get("gender") in ("F", "M")
+            ):
                 name_low = str(ch["name"]).strip().lower()
                 known_genders[name_low] = ch["gender"]
                 for token in name_low.split():
@@ -619,7 +650,9 @@ def find_gender_ambiguous_cues(
     ambiguous: List[SceneCue] = []
     for block in blocks:
         for cue in block.cues:
-            if is_first_person_gender_ambiguous(cue.content, known_genders=known_genders):
+            if is_first_person_gender_ambiguous(
+                cue.content, known_genders=known_genders
+            ):
                 ambiguous.append(cue)
                 if len(ambiguous) >= max_probes:
                     return ambiguous
@@ -670,11 +703,17 @@ def extract_audio_microclip_wav_b64(
         "-",
     ]
     try:
-        proc = subprocess.run(cmd, capture_output=True, timeout=timeout_seconds, check=True)
+        proc = subprocess.run(
+            cmd, capture_output=True, timeout=timeout_seconds, check=True
+        )
         if proc.stdout and len(proc.stdout) > 512:
             return base64.b64encode(proc.stdout).decode("ascii")
     except Exception:
-        logger.debug("Audio micro-clip extraction skipped for %s at %.2fs", video_path, start_seconds)
+        logger.debug(
+            "Audio micro-clip extraction skipped for %s at %.2fs",
+            video_path,
+            start_seconds,
+        )
     return None
 
 
@@ -687,12 +726,14 @@ def build_audio_gender_probe_payload(
                 "For each short audio clip below from a movie or episode, listen to the voice "
                 "and determine whether the speaker is Female ('F') or Male ('M'). "
                 "Return EXCLUSIVELY a JSON array of objects: "
-                "[{\"index\": \"<cue_index>\", \"speaker_gender\": \"F\" | \"M\"}]."
+                '[{"index": "<cue_index>", "speaker_gender": "F" | "M"}].'
             )
         }
     ]
     for cue, wav_b64 in cues_with_audio:
-        parts.append({"text": f"Cue index=\"{cue.index}\": \"{_clean_cue_text(cue.content)}\""})
+        parts.append(
+            {"text": f'Cue index="{cue.index}": "{_clean_cue_text(cue.content)}"'}
+        )
         parts.append({"inlineData": {"mimeType": "audio/wav", "data": wav_b64}})
 
     return {
@@ -703,4 +744,3 @@ def build_audio_gender_probe_payload(
             "thinkingConfig": {"thinkingBudget": 0},
         },
     }
-

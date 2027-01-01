@@ -882,9 +882,7 @@ class SubSyncer:
     def _run_elasticsync_engine(self, output_path, video_path, reference=None):
         from subtitles.tools.elasticsync import run_elasticsync
 
-        stream_spec = (
-            reference if is_sync_stream_reference(reference) else None
-        )
+        stream_spec = reference if is_sync_stream_reference(reference) else None
         file_reference = (
             reference
             if reference and not stream_spec and os.path.isfile(reference)

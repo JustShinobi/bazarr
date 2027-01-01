@@ -879,7 +879,10 @@ def test_build_scene_blocks_splits_at_silence_gaps_and_carries_previous_context(
 
 def test_selective_audio_gender_probing_annotates_ambiguous_cues(tmp_path, monkeypatch):
     import datetime
-    from subtitles.tools.translate.core.context_bible import build_scene_blocks, find_gender_ambiguous_cues
+    from subtitles.tools.translate.core.context_bible import (
+        build_scene_blocks,
+        find_gender_ambiguous_cues,
+    )
 
     cues = [
         gemini_translator.srt.Subtitle(
@@ -910,7 +913,9 @@ def test_selective_audio_gender_probing_annotates_ambiguous_cues(tmp_path, monke
 
     fake_video = tmp_path / "movie.mkv"
     fake_video.write_bytes(b"0" * 8192)
-    monkeypatch.setattr(gemini_translator, "extract_audio_microclip_wav_b64", lambda *a, **k: "UklGRg==")
+    monkeypatch.setattr(
+        gemini_translator, "extract_audio_microclip_wav_b64", lambda *a, **k: "UklGRg=="
+    )
 
     def fake_probe_request(method, url, **kwargs):
         return _gemini_batch_response([{"index": "1", "speaker_gender": "F"}])
@@ -957,7 +962,11 @@ def test_normalize_bible_merges_tmdb_cast_genders_with_llm_characters():
         "tone": "1980s sci-fi thriller, tense",
     }
 
-    bible = normalize_bible(llm_raw, known_cast=known_cast, overview="A cyborg assassin is sent back in time.")
+    bible = normalize_bible(
+        llm_raw,
+        known_cast=known_cast,
+        overview="A cyborg assassin is sent back in time.",
+    )
     by_name = {c["name"]: c for c in bible["characters"]}
 
     # Known TMDB gender F overrides conflicting LLM gender M
@@ -970,20 +979,30 @@ def test_normalize_bible_merges_tmdb_cast_genders_with_llm_characters():
     assert bible["glossary"] == [{"term": "Cyberdyne", "translation": "Cyberdyne"}]
 
 
-def test_gemini_translator_builds_context_bible_and_translates_scene_blocks(tmp_path, monkeypatch):
+def test_gemini_translator_builds_context_bible_and_translates_scene_blocks(
+    tmp_path, monkeypatch
+):
     from subtitles.tools.translate.core import context_bible
 
     context_bible.clear_bible_cache()
-    monkeypatch.setattr(context_bible, "_lookup_local_media_metadata", lambda *a, **k: {
-        "title": "The Matrix",
-        "year": "1999",
-        "imdb_id": "tt0133093",
-        "tmdb_id": "603",
-        "overview": "A hacker learns about the true nature of reality.",
-    })
-    monkeypatch.setattr(context_bible, "fetch_tmdb_cast", lambda *a, **k: [
-        {"name": "Trinity", "gender": "F", "actor": "Carrie-Anne Moss"},
-    ])
+    monkeypatch.setattr(
+        context_bible,
+        "_lookup_local_media_metadata",
+        lambda *a, **k: {
+            "title": "The Matrix",
+            "year": "1999",
+            "imdb_id": "tt0133093",
+            "tmdb_id": "603",
+            "overview": "A hacker learns about the true nature of reality.",
+        },
+    )
+    monkeypatch.setattr(
+        context_bible,
+        "fetch_tmdb_cast",
+        lambda *a, **k: [
+            {"name": "Trinity", "gender": "F", "actor": "Carrie-Anne Moss"},
+        ],
+    )
 
     lines = []
     for idx in range(1, 13):
@@ -1013,22 +1032,36 @@ def test_gemini_translator_builds_context_bible_and_translates_scene_blocks(tmp_
             # First call is the Context Bible pre-pass
             bible_reply = {
                 "characters": [{"name": "Trinity", "gender": "F", "notes": "hacker"}],
-                "relations": [{"from": "Trinity", "to": "Neo", "relation": "allies", "formality": "você"}],
-                "glossary": [{"term": "Nebuchadnezzar", "translation": "Nabucodonosor"}],
+                "relations": [
+                    {
+                        "from": "Trinity",
+                        "to": "Neo",
+                        "relation": "allies",
+                        "formality": "você",
+                    }
+                ],
+                "glossary": [
+                    {"term": "Nebuchadnezzar", "translation": "Nabucodonosor"}
+                ],
                 "tone": "cyberpunk action",
             }
             return _gemini_batch_response(bible_reply)
         user_payload = json.loads(body["contents"][0]["parts"][0]["text"])
         cues = user_payload["cues"] if isinstance(user_payload, dict) else user_payload
         translated_cues = [
-            {"index": item["index"], "content": f"Fala {int(item['index']) + 1} da Trinity (cansada)"}
+            {
+                "index": item["index"],
+                "content": f"Fala {int(item['index']) + 1} da Trinity (cansada)",
+            }
             for item in cues
         ]
         # Verify wrapped dict response {"cues": [...]} is also accepted under JSON mode
         return _gemini_batch_response({"cues": translated_cues})
 
     monkeypatch.setattr(gemini_translator.requests, "request", fake_request)
-    monkeypatch.setattr(gemini_translator.jobs_queue, "update_job_progress", lambda *a, **k: None)
+    monkeypatch.setattr(
+        gemini_translator.jobs_queue, "update_job_progress", lambda *a, **k: None
+    )
 
     service._translate_with_gemini()
 
@@ -1038,11 +1071,14 @@ def test_gemini_translator_builds_context_bible_and_translates_scene_blocks(tmp_
     assert "Context Bible:" in translate_sys
     assert "Trinity" in translate_sys
     assert "Nabucodonosor" in translate_sys
-    assert sent_payloads[1]["generationConfig"]["responseMimeType"] == "application/json"
+    assert (
+        sent_payloads[1]["generationConfig"]["responseMimeType"] == "application/json"
+    )
 
-    final_subs = list(gemini_translator.srt.parse(output_file.read_text(encoding="utf-8")))
+    final_subs = list(
+        gemini_translator.srt.parse(output_file.read_text(encoding="utf-8"))
+    )
     assert len(final_subs) == 12
     assert final_subs[0].content == "Fala 1 da Trinity (cansada)"
     assert final_subs[11].content == "Fala 12 da Trinity (cansada)"
     context_bible.clear_bible_cache()
-
